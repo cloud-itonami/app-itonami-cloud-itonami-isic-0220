@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-0220
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.loggingoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-0220")
+  (:iri-base "https://itonami.cloud/ns/logging-operations#")
+
+  (class :logging-operations/HarvestRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/species :logging-operations/volumeCubicMeters :logging-operations/siteCode :logging-operations/harvestDate :logging-operations/operatorId])
+    (:invariant "Every ActionType in this ontology must have effect type 'propose'; no action may directly modify field operations or execute procurement.")
+    (:meaning "Hard invariant enforcing that all actor actions produce proposals only — no direct operational execution."))
+
+  (class :logging-operations/FieldOperation
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/operationType :logging-operations/scheduledStart :logging-operations/scheduledEnd :logging-operations/crewSize :logging-operations/equipmentList])
+    (:invariant "Any operation code not in the allowlist must be rejected by the governor with a closed-allowlist violation.")
+    (:meaning "Governor check ensuring only the four defined operations (log-harvest-record, schedule-field-operation, flag-safety-concern, order-supplies)"))
+
+  (class :logging-operations/SafetyConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/hazardCategory :logging-operations/severityLevel :logging-operations/flaggedAt :logging-operations/resolved :logging-operations/description])
+    (:invariant "When a SafetyConcern is created, the governor must escalate it — no severity level permits silent acceptance.")
+    (:meaning "Invariant ensuring safety concerns always escalate regardless of severity level."))
+
+  (class :logging-operations/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/supplyCategory :logging-operations/estimatedCost :logging-operations/requestedBy :logging-operations/orderDate :logging-operations/approved])
+    (:invariant "AuditLedgerEntry records must never be modified or deleted; the immutable property must always be true.")
+    (:meaning "Governor check enforcing immutability of the audit ledger."))
+
+  (class :logging-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/operationCode :logging-operations/effectType :logging-operations/governorVerdict :logging-operations/recordedAt :logging-operations/immutable])
+    (:invariant "An OperatorProfile must have safetyTrainingComplete=true and a valid certificationLevel before being linked to any FieldOperation.")
+    (:meaning "Invariant ensuring only certified operators can be linked to field operations."))
+
+  (class :logging-operations/OperatorProfile
+    (:extends [:kotoba/Resource])
+    (:implements [:logging-operations/DomainGovernedArtifact])
+    (:primary-key :logging-operations/entityId)
+    (:required [:logging-operations/entityId :logging-operations/operatorName :logging-operations/certificationLevel :logging-operations/activeSince :logging-operations/cooperativeAffiliation :logging-operations/safetyTrainingComplete])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "Profile of a qualified operator authorized to run logging operations within the cooperative."))
+
+  (relation :logging-operations/harvestRecordBelongsToOperation
+    (:from :logging-operations/HarvestRecord)
+    (:to :logging-operations/FieldOperation)
+    (:foreign-key :logging-operations/entityId))
+
+  (relation :logging-operations/safetyConcernAffectsOperation
+    (:from :logging-operations/SafetyConcern)
+    (:to :logging-operations/FieldOperation)
+    (:foreign-key :logging-operations/entityId))
+
+  (relation :logging-operations/supplyOrderSupportsOperation
+    (:from :logging-operations/SupplyOrder)
+    (:to :logging-operations/FieldOperation)
+    (:foreign-key :logging-operations/entityId))
+
+  (relation :logging-operations/operatorExecutesOperation
+    (:from :logging-operations/OperatorProfile)
+    (:to :logging-operations/FieldOperation)
+    (:foreign-key :logging-operations/entityId))
+
+  (relation :logging-operations/auditEntryRecordsOperation
+    (:from :logging-operations/AuditLedgerEntry)
+    (:to :logging-operations/FieldOperation)
+    (:foreign-key :logging-operations/entityId))
+
+  (action :logging-operations/log-harvest-record
+    (:target :logging-operations/HarvestRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new timber harvest record with volume, species, and site data. Administrative logging only — not an operational decision."))
+
+  (action :logging-operations/schedule-field-operation
+    (:target :logging-operations/FieldOperation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Propose a felling, skidding, or hauling schedule. Effect is propose-only; governor must review before execution."))
+
+  (action :logging-operations/flag-safety-concern
+    (:target :logging-operations/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raise a terrain, weather, or equipment hazard flag. Always escalates to the governor regardless of severity."))
+
+  (action :logging-operations/order-supplies
+    (:target :logging-operations/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Propose procurement of fuel, equipment, or permit fees. Propose-only effect; no direct purchasing authority."))
+
+  (action :logging-operations/register-operator-profile
+    (:target :logging-operations/OperatorProfile)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Register a new qualified operator with certification and cooperative affiliation details."))
+
+  (action :logging-operations/append-audit-entry
+    (:target :logging-operations/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable entry to the audit ledger recording a governor verdict or actor proposal."))
+
+)
